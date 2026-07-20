@@ -191,3 +191,95 @@ body {
     color: #888;
     font-weight: 500;
 }
+
+/* 注册卡片 */
+.register-card {
+    max-width: 420px;
+    margin: 0 auto;
+}
+
+.form-footer {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 14px;
+    color: #888;
+}
+
+.form-footer a {
+    color: #667eea;
+    text-decoration: none;
+}
+
+.form-footer a:hover {
+    text-decoration: underline;
+}
+
+/* 成功消息 */
+.success-message {
+    color: #27ae60;
+    font-size: 14px;
+    margin-bottom: 16px;
+    padding: 8px 12px;
+    background-color: #e8faf0;
+    border-radius: 4px;
+}
+
+/* 搜索功能 */
+.search-group {
+    display: flex;
+    gap: 8px;
+}
+
+.search-group .form-input {
+    flex: 1;
+}
+
+.search-group .btn {
+    white-space: nowrap;
+}
+
+.search-results {
+    margin-top: 20px;
+}
+
+.search-results h4 {
+    font-size: 15px;
+    color: #555;
+    margin-bottom: 12px;
+}
+
+.no-results {
+    color: #999;
+    font-size: 14px;
+    padding: 16px 0;
+    text-align: center;
+}
+
+/* 数据表格 */
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.data-table thead {
+    background-color: #f8f9fa;
+}
+
+.data-table th {
+    padding: 10px 12px;
+    text-align: left;
+    font-weight: 600;
+    color: #555;
+    border-bottom: 2px solid #e9ecef;
+}
+
+.data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f0f0f0;
+    color: #333;
+}
+
+.data-table tbody tr:hover {
+    background-color: #f8f9fa;
+}
