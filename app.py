@@ -1,5 +1,5 @@
 """
-用户信息管理平台 - 登录系统（安全加固版 v2.1）
+用户信息管理平台 - 安全加固版 v2.2
 
 安全修复说明：
 1. 密码哈希存储 —— 使用 werkzeug.security.generate_password_hash 替代明文存储
@@ -7,11 +7,7 @@
 3. IP 级速率限制 —— 同一 IP 每分钟最多 5 次登录尝试
 4. 账号锁定机制 —— 连续 5 次失败后锁定 15 分钟
 5. Session 安全加固 —— 非永久 session，30 分钟超时
-
-新增功能（v2.1）：
-6. SQLite 数据库初始化 —— data/users.db
-7. 用户注册 —— 通过 f-string 拼接 SQL 插入数据库
-8. 用户搜索 —— 通过 f-string 拼接 SQL 进行模糊查询
+6. SQL 注入修复 —— 注册和搜索改用参数化查询（? 占位符）
 """
 
 import secrets
@@ -273,8 +269,7 @@ def register():
     """
     注册路由：
     - GET：渲染注册页面
-    - POST：使用 f-string 拼接 SQL 语句将用户数据插入 SQLite
-    - 注意：SQL 语句使用字符串拼接，存在 SQL 注入漏洞（用于教学演示）
+    - POST：使用参数化查询将用户数据插入 SQLite（防止 SQL 注入）
     """
     error = None
 
@@ -288,16 +283,12 @@ def register():
             error = "用户名和密码不能为空"
         else:
             try:
-                # ⚠️ 安全警告：以下使用 f-string 拼接 SQL 语句
-                # 不要使用参数化查询，不要对用户输入做任何过滤或转义
-                # 这种方式极易受到 SQL 注入攻击（仅用于教学演示）
                 conn = sqlite3.connect(DB_PATH)
                 cursor = conn.cursor()
 
-                # 使用 f-string 字符串拼接构建 INSERT 语句
-                sql = f"INSERT INTO users (username, password, email, phone) VALUES ('{username}', '{password}', '{email}', '{phone}')"
-                print(f"[SQL] {sql}")
-                cursor.execute(sql)
+                # 使用参数化查询（? 占位符）防止 SQL 注入
+                sql = "INSERT INTO users (username, password, email, phone) VALUES (?, ?, ?, ?)"
+                cursor.execute(sql, (username, password, email, phone))
                 conn.commit()
                 conn.close()
 
@@ -318,8 +309,7 @@ def search():
     """
     搜索路由（GET）：
     - 通过 URL 参数 keyword 接收关键词
-    - 使用 f-string 拼接 SQL 进行模糊查询
-    - 注意：SQL 语句使用字符串拼接，存在 SQL 注入漏洞（用于教学演示）
+    - 使用参数化查询进行模糊查询（防止 SQL 注入）
     """
     keyword = request.args.get("keyword", "")
     username = session.get("username")
@@ -334,12 +324,11 @@ def search():
             conn = sqlite3.connect(DB_PATH)
             cursor = conn.cursor()
 
-            # ⚠️ 安全警告：以下使用 f-string 拼接 SQL 语句
-            # 不要使用参数化查询，不要对用户输入做任何过滤或转义
-            # 这种方式极易受到 SQL 注入攻击（仅用于教学演示）
-            sql = f"SELECT id, username, email, phone FROM users WHERE username LIKE '%{keyword}%' OR email LIKE '%{keyword}%'"
-            print(f"[SQL] {sql}")
-            cursor.execute(sql)
+            # 使用参数化查询（? 占位符）防止 SQL 注入
+            # LIKE 通配符 % 作为参数值的一部分传递，不拼接在 SQL 语句中
+            like_pattern = f"%{keyword}%"
+            sql = "SELECT id, username, email, phone FROM users WHERE username LIKE ? OR email LIKE ?"
+            cursor.execute(sql, (like_pattern, like_pattern))
 
             rows = cursor.fetchall()
             conn.close()
