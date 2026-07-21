@@ -15,18 +15,13 @@ import sqlite3
 import os
 from datetime import datetime, timedelta
 
-from flask import Flask, render_template, request, redirect, session, url_for
+from flask import Flask, render_template, request, redirect, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.secret_key = "dev-key-2025"
 app.config["SESSION_PERMANENT"] = False
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
-app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
-
-# 上传文件保存路径
-UPLOAD_FOLDER = os.path.join("static", "uploads")
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # ============================================================
 # 用户数据库（内存字典）— 用于登录校验，保持原功能不变
@@ -352,40 +347,6 @@ def search():
 
     return render_template("index.html", username=username, user=user_info,
                            search_results=results, keyword=keyword)
-
-
-# ----- 上传头像 -----
-
-@app.route("/upload", methods=["GET", "POST"])
-def upload():
-    """
-    头像上传路由：
-    - 需要登录才能访问
-    - GET：显示上传页面
-    - POST：接收文件，使用原始文件名保存，返回访问 URL
-    """
-    username = session.get("username")
-    if not username:
-        return redirect("/login")
-
-    uploaded_url = None
-    error = None
-    filename = None
-
-    if request.method == "POST":
-        file = request.files.get("file")
-        if file and file.filename:
-            filename = file.filename
-            # 使用用户上传的原始文件名保存，不重命名
-            save_path = os.path.join(UPLOAD_FOLDER, filename)
-            file.save(save_path)
-            uploaded_url = url_for("static", filename=f"uploads/{filename}")
-            print(f"[UPLOAD] {username} 上传文件: {filename} → {uploaded_url}")
-        else:
-            error = "请选择一个文件"
-
-    return render_template("upload.html", username=username, uploaded_url=uploaded_url,
-                           filename=filename, error=error)
 
 
 # ----- 登出 -----
