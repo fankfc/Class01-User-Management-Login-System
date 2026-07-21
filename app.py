@@ -1,5 +1,5 @@
 """
-用户信息管理平台 - 安全加固版 v2.2
+用户信息管理平台 - 安全加固版 v2.3
 
 安全修复说明：
 1. 密码哈希存储 —— 使用 werkzeug.security.generate_password_hash 替代明文存储
@@ -8,20 +8,32 @@
 4. 账号锁定机制 —— 连续 5 次失败后锁定 15 分钟
 5. Session 安全加固 —— 非永久 session，30 分钟超时
 6. SQL 注入修复 —— 注册和搜索改用参数化查询（? 占位符）
+7. 头像上传 —— 文件类型白名单 + UUID 重命名 + 内容校验 + 上传限速
 """
 
 import secrets
 import sqlite3
 import os
+import uuid
+import io
 from datetime import datetime, timedelta
 
-from flask import Flask, render_template, request, redirect, session
+from flask import Flask, render_template, request, redirect, session, url_for
 from werkzeug.security import generate_password_hash, check_password_hash
+from PIL import Image
 
 app = Flask(__name__)
 app.secret_key = "dev-key-2025"
 app.config["SESSION_PERMANENT"] = False
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+# 上传配置
+UPLOAD_FOLDER = os.path.join("static", "uploads")
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+# 允许的图片扩展名（白名单）
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}
 
 # ============================================================
 # 用户数据库（内存字典）— 用于登录校验，保持原功能不变
@@ -347,6 +359,103 @@ def search():
 
     return render_template("index.html", username=username, user=user_info,
                            search_results=results, keyword=keyword)
+
+
+# ----- 上传头像（安全加固版）-----
+
+# 上传操作的 IP 速率限制记录（与登录分开计数）
+_upload_rate_records: dict[str, list[datetime]] = {}
+MAX_UPLOADS_PER_MINUTE = 3  # 每分钟最多上传 3 次
+
+
+def allowed_file(filename: str) -> bool:
+    """检查文件扩展名是否在白名单内（防止任意文件上传）"""
+    _, ext = os.path.splitext(filename)
+    return ext.lower() in ALLOWED_EXTENSIONS
+
+
+def validate_image_content(file_bytes: bytes) -> bool:
+    """使用 PIL 验证文件是否为真实图片（防止伪装图片的恶意文件）"""
+    try:
+        img = Image.open(io.BytesIO(file_bytes))
+        img.verify()  # 验证图片完整性
+        return True
+    except Exception:
+        return False
+
+
+@app.route("/upload", methods=["GET", "POST"])
+def upload():
+    """
+    头像上传路由（安全加固版）：
+    - 需要登录才能访问
+    - GET：渲染上传页面
+    - POST：接收文件，经过 4 层安全检查后保存
+    """
+    username = session.get("username")
+    if not username:
+        return redirect("/login")
+
+    uploaded_url = None
+    error = None
+    filename = None
+    original_name = None
+
+    if request.method == "POST":
+        # 防护 1：上传速率限制
+        client_ip = request.remote_addr or "unknown"
+        now = datetime.now()
+        if client_ip in _upload_rate_records:
+            _upload_rate_records[client_ip] = [
+                t for t in _upload_rate_records[client_ip]
+                if now - t < timedelta(minutes=1)
+            ]
+        else:
+            _upload_rate_records[client_ip] = []
+
+        if len(_upload_rate_records[client_ip]) >= MAX_UPLOADS_PER_MINUTE:
+            error = "上传过于频繁，请稍后再试（每分钟最多 3 次）"
+        else:
+            file = request.files.get("file")
+
+            if not file or not file.filename:
+                error = "请选择一个文件"
+            else:
+                original_name = file.filename
+
+                # 防护 2：文件扩展名白名单校验（防止上传恶意脚本文件）
+                if not allowed_file(original_name):
+                    error = f"不支持的文件类型，仅允许: {' / '.join(ALLOWED_EXTENSIONS)}"
+
+                if not error:
+                    # 防护 3：读取文件内容并用 PIL 验证是否为真实图片
+                    file_bytes = file.read()
+                    if not validate_image_content(file_bytes):
+                        error = "文件内容校验失败，请上传有效的图片文件"
+
+                    if not error:
+                        # 防护 4：使用 UUID 重命名文件
+                        # 作用：1.防止路径遍历（文件名不含 ../）
+                        #      2.防止文件名冲突覆盖
+                        #      3.防止原始文件名泄露用户信息
+                        _, ext = os.path.splitext(original_name)
+                        safe_filename = f"{uuid.uuid4()}{ext.lower()}"
+                        save_path = os.path.join(UPLOAD_FOLDER, safe_filename)
+
+                        # 将文件指针重置并保存
+                        file.stream.seek(0)
+                        file.save(save_path)
+
+                        uploaded_url = url_for("static", filename=f"uploads/{safe_filename}")
+                        filename = safe_filename
+                        print(f"[UPLOAD] {username} 上传头像: {original_name} → {safe_filename}")
+
+                        # 记录上传次数
+                        _upload_rate_records[client_ip].append(datetime.now())
+
+    return render_template("upload.html", username=username,
+                           uploaded_url=uploaded_url, filename=filename,
+                           original_name=original_name, error=error)
 
 
 # ----- 登出 -----

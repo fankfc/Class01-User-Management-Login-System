@@ -14,7 +14,10 @@
                 <li><span class="info-label">余额：</span>{{ user.balance }}</li>
             </ul>
         </div>
-        <a href="/logout" class="btn btn-secondary">退出登录</a>
+        <div class="btn-group">
+            <a href="/upload" class="btn btn-primary">上传头像</a>
+            <a href="/logout" class="btn btn-secondary">退出登录</a>
+        </div>
     </div>
 {% else %}
     <div class="card">
